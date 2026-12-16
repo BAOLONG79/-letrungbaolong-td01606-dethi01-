@@ -3,28 +3,52 @@
 ## 1. Bảng tổng hợp
 | Bộ kiểm thử | Số lượng yêu cầu | Số lượng thực hiện | Ghi chú |
 | :--- | :---: | :---: | :--- |
-| JUnit 5 (`com.demo.junit`) | ≥ 12 | ... | Service & Phân vùng/Giá trị biên |
-| TestNG (`com.demo.testng`) | ≥ 8 (≥ 3 `smoke`) | ... | Servlet + Mockito |
-| Selenium POM (`com.demo.selenium`) | ≥ 8 | ... | E2E UI + Screenshot |
-| **Tổng cộng** | **≥ 28** | **...** | |
+| JUnit 5 (`com.demo.junit`) | ≥ 12 | 12 | Service & Phân vùng/Giá trị biên (`AuthService`, `ClinicService`, `BillingService`) — 11 Pass, 1 Fail (seeded bug `BHYT20`) |
+| TestNG (`com.demo.testng`) | ≥ 8 (≥ 3 `smoke`) | 8 (4 `smoke`) | Servlet + Mockito (`LoginServlet`, `RegisterServlet`, `LogoutServlet`, `ServiceServlet`) — 15/16 test methods pass, 1 fail (seeded bug `ServiceServlet.doPost` thiếu auth) |
+| Selenium POM (`com.demo.selenium`) | ≥ 8 | 8 | E2E UI + Screenshot (`login.jsp`, `register.jsp`, `services.jsp`) — `mvn test "-Pselenium,!junit"` chạy 8 test: 5 Pass, 3 Fail, 0 Error, 0 Skip; ảnh lưu tại `target/screenshots/` |
+| **Tổng cộng** | **≥ 28** | **28** | JUnit 11 Pass / 1 Fail; TestNG 15/16 pass / 1 fail; Selenium 5 Pass / 3 Fail |
 
 ---
 
 ## 2. JUnit 5 Test Cases (`AuthService`, `ClinicService`, `BillingService`)
 | ID | Tên Test Case | Điều kiện / Input | Expected Result | Actual Result | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| TC_JU_01 | Đăng nhập thành công với tài khoản hợp lệ | `username="admin", password="Admin123"` | Trả về đối tượng `User` có `role="ADMIN"` | ... | ... |
+| TC_JU_01 | Đăng nhập thành công với tài khoản hợp lệ (`BR-AUTH-01`) | `username="admin"`, `password="Admin123"`, tài khoản tồn tại & `active == true` | Trả về đối tượng `User` hợp lệ (`active == true`) | `mvn test -Pjunit` pass: trả về `User` hợp lệ với `active == true` | Pass |
+| TC_JU_02 | Đăng nhập trả về null khi thiếu input hoặc sai mật khẩu (`BR-AUTH-01`) | `username="  "`, `password="Admin123"` hoặc `password="saiPass1"` | Trả về `null` | `mvn test -Pjunit` pass: trả về `null` khi thiếu input hoặc sai mật khẩu | Pass |
+| TC_JU_03 | Tài khoản bị khóa ném IllegalStateException (`BR-AUTH-01`) | `user.isActive() == false` với đúng username & mật khẩu | Ném `IllegalStateException("Tài khoản đã bị khóa")` | `mvn test -Pjunit` pass: ném `IllegalStateException("Tài khoản đã bị khóa")` | Pass |
+| TC_JU_04 | Kiểm tra độ dài & ký tự mật khẩu hợp lệ/không hợp lệ (`BR-AUTH-02`) | Hợp lệ: `"Abc123"` (6 ký tự), `"A1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6"` (32 ký tự); Sai: `"Ab12"` (5 ký tự), `"Abc 123"`, `"Abcdef"`, `"123456"` | `true` với mật khẩu hợp lệ; `false` khi thiếu độ dài, có khoảng trắng, thiếu chữ hoặc thiếu số | `mvn test -Pjunit` pass: đúng `true`/`false` cho các bộ mật khẩu hợp lệ và không hợp lệ | Pass |
+| TC_JU_05 | Đăng ký tài khoản mới hợp lệ (`BR-AUTH-03`) | `username="bn_moi01"`, `email="bn01@clinic.vn"`, `password="Pass1234"`, `confirmPassword="Pass1234"` | Tạo `User` với `role="USER"`, `active=true`, lưu vào `DataStore` | `mvn test -Pjunit` pass: tạo `User` với `role="USER"`, `active=true` | Pass |
+| TC_JU_06 | Đăng ký thất bại khi sai regex/trùng/mật khẩu không khớp (`BR-AUTH-03`) | Username `"ab"` hoặc trùng, email sai định dạng, hoặc `confirmPassword != password` | Ném `IllegalArgumentException` | `mvn test -Pjunit` pass: ném `IllegalArgumentException` cho các trường hợp không hợp lệ/trùng | Pass |
+| TC_JU_07 | Tạo & chuẩn hóa mã dịch vụ hợp lệ (`BR-SVC-02`, `BR-SVC-03`, `BR-SVC-06`) | `code=" k101 "`, `name=" Khám Nội Tổng Quát "`, `department=" Nội Khoa "` | Chuẩn hóa `code="K101"`, `name="Khám Nội Tổng Quát"`, `department="Nội Khoa"` | `mvn test -Pjunit` pass: chuẩn hóa đúng `code`, `name`, `department` | Pass |
+| TC_JU_08 | Kiểm tra biên phí dịch vụ & định mức lượt/ngày (`BR-SVC-04`, `BR-SVC-05`) | Biên hợp lệ: `fee > 0` và `<= 50_000_000`, `quota = 0` hoặc `200`; Biên lỗi: `fee <= 0`, `fee > 50_000_000`, `quota < 0`, `quota > 200` | Hợp lệ lưu thành công; ngoài biên ném `IllegalArgumentException` | `mvn test -Pjunit` pass: chấp nhận giá trị biên hợp lệ, ném `IllegalArgumentException` khi ngoài biên | Pass |
+| TC_JU_09 | CRUD & tìm kiếm dịch vụ theo từ khóa (`BR-SVC-07`) | `search(null)` / `search("")`, `search("nội")` (không phân biệt hoa/thường), `update`/`delete` id không tồn tại | Trả đúng danh sách khớp; `update`/`delete` sai id ném `IllegalArgumentException` | `mvn test -Pjunit` pass: tìm kiếm và CRUD/ném ngoại lệ khi sai ID đúng kỳ vọng | Pass |
+| TC_JU_10 | Tính viện phí theo gói lượt & không mã ưu đãi (`BR-BILL-01`, `BR-BILL-02`, `BR-BILL-04`) | `fee=100_000`, `qty=3` (giảm 10% -> `270_000`), `insuranceCode=null`; và `qty=6` (giảm 15% -> `510_000`) | Trả về `270000` (với `qty=3`) và `510000` (với `qty=6`) | `mvn test -Pjunit` pass: tính đúng mức giảm theo gói lượt khi không có mã ưu đãi | Pass |
+| TC_JU_11 | Mã `BHYT20` dưới ngưỡng & đủ ngưỡng >= 1.000.000 (`BR-BILL-03`, `BR-BILL-04`) | Case A: `afterBulk=945_000` (`350_000 * 3 * 0.9`), `code="BHYT20"` -> giữ nguyên `945_000`; Case B: `afterBulk=1_020_000`, `code="bhyt20"` -> `816_000`; Case C: `afterBulk=5_000_000`, `code="BHYT20"` -> trần `600_000`, còn `4_400_000` | Trả về lần lượt `945000`, `816000`, `440000` | `BillingServiceTest.calculateBillAppliesBhyt20BasedOnAfterBulkAndCap`: expected `<945000.0>` but was `<756000.0>` (seeded bug kiểm tra ngưỡng trên `subtotal` thay vì `afterBulk`; giữ nguyên `src/main/`) | Fail |
+| TC_JU_12 | Mã `VIPCARE` (trần 1.200.000) & mã lạ ném ngoại lệ (`BR-BILL-03`, `BR-BILL-04`) | Case A: `afterBulk=1_000_000`, `code="vipcare"` -> giảm 30% (`300_000`), còn `700_000`; Case B: `afterBulk=5_000_000`, `code="VIPCARE"` -> trần `1_200_000`, còn `3_800_000`; Case C: `code="BADCODE"` | Case A: `700000`; Case B: `3800000`; Case C: ném `IllegalArgumentException("Mã bảo hiểm / ưu đãi không hợp lệ: BADCODE")` | `mvn test -Pjunit` pass: áp dụng đúng `VIPCARE` & trần `1_200_000`, ném `IllegalArgumentException` với mã lạ | Pass |
 
 ---
 
-## 3. TestNG Test Cases (`LoginServlet`, `RegisterServlet`, `LogoutServlet`, `ServiceServlet`)
-| ID | Group | Tên Test Case | Điều kiện / Mock | Expected Result | Actual Result | Trạng thái |
+## 3. TestNG + Mockito Test Cases (`LoginServlet`, `RegisterServlet`, `LogoutServlet`, `ServiceServlet`)
+| ID | Tên Test Case | Groups | Điều kiện / Input | Expected Result | Actual Result | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| TC_NG_01 | `smoke` | `LoginServlet.doGet` khi chưa đăng nhập | `session == null` | Forward về `/WEB-INF/views/login.jsp` | ... | ... |
+| TC_NG_01 | `LoginServlet` `doGet` khi chưa đăng nhập | `smoke` | `session == null` (hoặc chưa có `currentUser`) | Forward tới `/WEB-INF/views/login.jsp`, không redirect | `mvn test -Ptestng,!junit` pass: `dispatcher.forward(request, response)` được gọi, không redirect | Pass |
+| TC_NG_02 | `LoginServlet` `doPost` đăng nhập hợp lệ lưu session & redirect | `smoke` | `authService.login(...)` trả về `User` hợp lệ | Lưu `currentUser` vào session và redirect tới `/services` | `mvn test -Ptestng,!junit` pass: `session.setAttribute("currentUser", user)` và `response.sendRedirect("/services")` được gọi | Pass |
+| TC_NG_03 | `LoginServlet` `doPost` sai thông tin hoặc tài khoản bị khóa | `regression` | `login(...)` trả `null` hoặc ném `IllegalStateException("Tài khoản đã bị khóa")` | Set attribute `error` tương ứng và forward tới `/WEB-INF/views/login.jsp` | `mvn test -Ptestng,!junit` pass: gán đúng `error` và forward tới `/WEB-INF/views/login.jsp` | Pass |
+| TC_NG_04 | `RegisterServlet` `doPost` đăng ký hợp lệ redirect login | `smoke` | `username`, `email`, `password`, `confirmPassword` hợp lệ | Gọi `authService.register(...)` và redirect tới `/login?registered=true` | `mvn test -Ptestng,!junit` pass: gọi `authService.register(...)` và redirect `/login?registered=true` | Pass |
+| TC_NG_05 | `RegisterServlet` `doGet` & `doPost` dữ liệu không hợp lệ | `regression` | `doGet` hoặc `register(...)` ném `IllegalArgumentException` | `doGet` forward `register.jsp`; `doPost` lỗi gán `error` và forward `register.jsp` | `mvn test -Ptestng,!junit` pass: forward đúng view và gán `error` khi `register(...)` ném ngoại lệ | Pass |
+| TC_NG_06 | `LogoutServlet` `doGet` hủy session & redirect `/login` | `smoke` | Có `HttpSession` đang hoạt động | Gọi `session.invalidate()` và redirect tới `/login` | `mvn test -Ptestng,!junit` pass: `session.invalidate()` và `response.sendRedirect("/login")` được gọi | Pass |
+| TC_NG_07 | `ServiceServlet` `doGet` kiểm tra đăng nhập & tải/tìm kiếm dịch vụ | `smoke` | Chưa đăng nhập -> redirect `/login`; Đã đăng nhập -> `findAll()` / `search(keyword)` | Chưa đăng nhập redirect `/login`; Đã đăng nhập gán `services`, `keyword` và forward `services.jsp` | `mvn test -Ptestng,!junit` pass: chưa đăng nhập redirect `/login`, đã đăng nhập tải dữ liệu và forward đúng | Pass |
+| TC_NG_08 | `ServiceServlet` `doPost` kiểm tra auth khi chưa đăng nhập & CRUD dịch vụ | `regression` | Chưa đăng nhập gọi `doPost`; hoặc đã đăng nhập thêm/sửa/xóa/nhập số sai | Chưa đăng nhập redirect `/login` và không gọi `ClinicService`; CRUD/lỗi số xử lý đúng | `ServiceServletTest.doPostUnauthenticatedShouldRedirectToLogin:94` fail: `response.sendRedirect("/login")` không được gọi do seeded bug thiếu kiểm tra đăng nhập trong `ServiceServlet.doPost()` (giữ nguyên `src/main/`) | Fail |
 
 ---
 
 ## 4. Selenium POM Test Cases (`login.jsp`, `register.jsp`, `services.jsp`)
 | ID | Tên Test Case | Các bước thực hiện | Expected Result | Actual Result | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| TC_SE_01 | Đăng nhập thành công trên trình duyệt | Nhập `admin` / `Admin123` -> bấm `#btn-login` | Chuyển hướng `/services`, hiển thị `#welcome-user` | ... | ... |
+| TC_SE_01 | Đăng nhập thất bại khi sai mật khẩu (`BR-AUTH-04`) | Mở `/login` -> nhập tài khoản & mật khẩu sai -> bấm `#btn-login` | Giữ nguyên `/login`, hiển thị thông báo lỗi | Đã chạy E2E qua ChromeDriver (`AuthAndNavigationTestNG`), pass; ảnh lưu tại `target/screenshots/` | Pass |
+| TC_SE_02 | Mở trang đăng ký từ trang login (`BR-AUTH-04`) | Mở `/login` -> bấm liên kết điều hướng sang `/register` | Hiển thị giao diện đăng ký (`register.jsp`) | Đã chạy E2E qua ChromeDriver (`AuthAndNavigationTestNG`), pass; ảnh lưu tại `target/screenshots/` | Pass |
+| TC_SE_03 | Đăng ký tài khoản mới hợp lệ trên UI (`BR-AUTH-03`, `BR-AUTH-04`) | Mở `/register` -> nhập username, email, password, confirmPassword hợp lệ -> submit | Chuyển hướng `/login?registered=true` | Đã chạy E2E qua ChromeDriver (`AuthAndNavigationTestNG`), pass; ảnh lưu tại `target/screenshots/` | Pass |
+| TC_SE_04 | Báo lỗi khi đăng ký thiếu/sai định dạng/trùng dữ liệu (`BR-AUTH-03`, `BR-AUTH-04`) | Mở `/register` -> nhập dữ liệu không hợp lệ hoặc trùng -> submit | Giữ `/register`, hiển thị thông báo lỗi | Đã chạy E2E qua ChromeDriver (`AuthAndNavigationTestNG`), pass; ảnh lưu tại `target/screenshots/` | Pass |
+| TC_SE_05 | Truy cập `/services` khi chưa đăng nhập (`BR-SVC-01`) | Truy cập trực tiếp `/services` khi chưa có phiên đăng nhập | Điều hướng về `/login` | Đã chạy E2E qua ChromeDriver (`AuthAndNavigationTestNG`), pass; ảnh lưu tại `target/screenshots/` | Pass |
+| TC_SE_06 | Đăng nhập thành công & đăng xuất khỏi hệ thống (`BR-AUTH-04`) | Mở `/login` -> đăng nhập hợp lệ -> vào `/services` -> bấm nút đăng xuất | Vào `/services` hiển thị `#welcome-user`, bấm logout quay về `/login` | `ServiceManagementTestNG.loginSuccessOpensServicesPageAndLogoutReturnsToLogin` fail (`testng-failed.xml`); ảnh lưu tại `target/screenshots/` (giữ nguyên `src/main/`) | Fail |
+| TC_SE_07 | Reset form dịch vụ xóa các ô nhập (`BR-SVC-07`) | Đăng nhập -> điền form dịch vụ -> bấm nút reset form | Xóa dữ liệu nhập trên form và đưa hidden
