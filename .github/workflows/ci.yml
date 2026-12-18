@@ -1,0 +1,47 @@
+name: Clinic Schedule Mini CI
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  maven-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: "maven"
+
+      - name: Run JUnit 5 tests
+        continue-on-error: true
+        run: mvn test -Pjunit
+
+      - name: Run TestNG tests
+        continue-on-error: true
+        run: mvn test "-Ptestng,!junit"
+
+      - name: Run Selenium POM tests (headless)
+        continue-on-error: true
+        env:
+          HEADLESS: "true"
+        run: mvn test "-Pselenium,!junit"
+
+      - name: Upload surefire reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-and-screenshots
+          path: |
+            target/surefire-reports/
+            target/screenshots/
+          if-no-files-found: ignore
